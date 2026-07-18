@@ -141,7 +141,7 @@ export async function listSessions(
   userId: string,
   currentRawToken?: string,
 ): Promise<Array<{ id: string; deviceLabel: string | null; createdAt: Date; current: boolean }>> {
-  const rows = await prisma.refreshToken.findMany({ where: { userId } });
+  const rows = await prisma.refreshToken.findMany({ where: { userId, revokedAt: null } });
   const currentHash = currentRawToken ? hashToken(currentRawToken) : null;
   return rows.map((row) => ({
     id: row.id,

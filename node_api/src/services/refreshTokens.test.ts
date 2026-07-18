@@ -142,3 +142,14 @@ test('listSessions marks the session matching currentRawToken as current', async
   assert.strictEqual(current.length, 1);
   assert.strictEqual(current[0].deviceLabel, 'iPhone');
 });
+
+test('listSessions excludes revoked families', async () => {
+  const prisma = fakePrisma();
+  const a = await issueRefreshFamily(prisma as any, 'user-1', 'iPhone');
+  const b = await issueRefreshFamily(prisma as any, 'user-1', 'iPad');
+  await revokeFamilyByRawToken(prisma as any, a.rawToken);
+
+  const sessions = await listSessions(prisma as any, 'user-1');
+  assert.strictEqual(sessions.length, 1);
+  assert.strictEqual(sessions[0].deviceLabel, 'iPad');
+});
