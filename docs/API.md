@@ -1,6 +1,6 @@
 # FinanceOS API Reference
 
-> Auto-generated 2026-07-18 11:13 UTC from `node_api/src/schema/typedefs.graphql`. Do not edit manually.
+> Auto-generated 2026-07-18 11:16 UTC from `node_api/src/schema/typedefs.graphql`. Do not edit manually.
 
 ## Endpoint
 
@@ -23,6 +23,14 @@ All monetary values use the `Money` type: `{ value: Int!, currencyCode: Currency
 _Returns server status string._
 
 **Returns:** `String!`
+
+### `me`
+
+**Returns:** `User!`
+
+### `mySessions`
+
+**Returns:** `[Session!]!`
 
 ### `banks`
 _List all banks._
@@ -59,7 +67,7 @@ _Spending summary for a date range, optionally scoped to a ledger._
 
 **Arguments:**
 
-- `ledgerId: ID`
+- `ledgerId: ID!`
 - `from: String`
 - `to: String`
 
@@ -68,6 +76,56 @@ _Spending summary for a date range, optionally scoped to a ledger._
 ---
 
 ## Mutations
+
+### `signInWithApple`
+
+**Arguments:**
+
+- `idToken: String!`
+- `nonce: String!`
+- `deviceLabel: String`
+
+**Returns:** `AuthPayload!`
+
+### `signInWithGoogle`
+
+**Arguments:**
+
+- `idToken: String!`
+- `nonce: String!`
+- `deviceLabel: String`
+
+**Returns:** `AuthPayload!`
+
+### `linkIdentity`
+
+**Arguments:**
+
+- `provider: AuthProvider!`
+- `idToken: String!`
+- `nonce: String!`
+
+**Returns:** `User!`
+
+### `refreshAccessToken`
+
+**Returns:** `AuthPayload!`
+
+### `logout`
+
+**Returns:** `Boolean!`
+
+### `logoutAllDevices`
+
+**Returns:** `Boolean!`
+
+### `revokeSession`
+
+**Arguments:**
+
+- `id: ID!`
+
+**Returns:** `Boolean!`
 
 ### `uploadStatement`
 _Upload a bank statement file (PDF or CSV) to import transactions. Uses `multipart/form-data`._
@@ -169,6 +227,30 @@ _Wipe all banks, ledgers, and transactions. Irreversible._
 | `name` | `String!` |
 | `code` | `String!` |
 | `ledgers` | `[Ledger!]!` |
+
+### `User`
+
+| Field | Type |
+|-------|------|
+| `id` | `ID!` |
+| `email` | `String!` |
+
+### `AuthPayload`
+
+| Field | Type |
+|-------|------|
+| `accessToken` | `String!` |
+| `refreshToken` | `String!` |
+| `user` | `User!` |
+
+### `Session`
+
+| Field | Type |
+|-------|------|
+| `id` | `ID!` |
+| `deviceLabel` | `String` |
+| `createdAt` | `String!` |
+| `current` | `Boolean!` |
 
 ### `Ledger`
 
@@ -294,6 +376,11 @@ _Wipe all banks, ledgers, and transactions. Irreversible._
 - `USD`
 - `EUR`
 - `GBP`
+
+### `AuthProvider`
+
+- `APPLE`
+- `GOOGLE`
 
 ### `LedgerKind`
 
