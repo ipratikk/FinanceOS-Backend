@@ -1603,7 +1603,7 @@ import assert from 'node:assert';
 
 function baseMocks(overrides: Record<string, unknown> = {}) {
   return {
-    './services/appleAuth.ts': {
+    '../services/appleAuth.ts': {
       namedExports: {
         verifyAppleIdToken: async () => ({
           providerUserId: 'apple-1',
@@ -1613,29 +1613,32 @@ function baseMocks(overrides: Record<string, unknown> = {}) {
         }),
       },
     },
-    './services/tokenReplayGuard.ts': {
+    '../services/tokenReplayGuard.ts': {
       namedExports: { consumeIdTokenOnce: async () => undefined },
     },
-    './services/identityResolution.ts': {
+    '../services/identityResolution.ts': {
       namedExports: {
         resolveOrCreateUser: async () => ({ id: 'user-1', email: 'a@example.com' }),
       },
     },
-    './services/refreshTokens.ts': {
+    '../services/refreshTokens.ts': {
       namedExports: {
         issueRefreshFamily: async () => ({ rawToken: 'raw-refresh', familyId: 'family-1' }),
       },
     },
-    './services/jwt.ts': {
+    '../services/jwt.ts': {
       namedExports: { signAccessToken: () => 'signed-access-token' },
     },
-    './services/rateLimiter.ts': {
+    '../services/rateLimiter.ts': {
       namedExports: { enforceRateLimit: async () => undefined },
     },
     '../prisma/client.ts': { defaultExport: {} },
     ...overrides,
   };
 }
+
+// NOTE: paths are relative to node_api/src/resolvers/auth.test.ts, so
+// services (in node_api/src/services/) are '../services/...', not './services/...'.
 
 test('signInWithApple returns an AuthPayload on success', async (t) => {
   for (const [path, mock] of Object.entries(baseMocks())) {
