@@ -1,23 +1,49 @@
 import { Prisma } from '@prisma/client';
 import { GraphQLError } from 'graphql';
 import prisma from '../prisma/client';
+import { requireAuth, Context } from '../services/authContext';
 
 export const ledgerResolvers = {
   Query: {
-    ledgers: () => prisma.ledger.findMany({ include: { bank: true } }),
-    ledger: (_: unknown, { id }: { id: string }) =>
-      prisma.ledger.findUnique({ where: { id }, include: { bank: true } }),
+    ledgers: (_: unknown, __: unknown, ctx: Context) => {
+      const userId = requireAuth(ctx);
+      return prisma.ledger.findMany({ where: { userId }, include: { bank: true } });
+    },
+    ledger: (_: unknown, { id }: { id: string }, ctx: Context) => {
+      const userId = requireAuth(ctx);
+      return prisma.ledger.findFirst({ where: { id, userId }, include: { bank: true } });
+    },
   },
   Mutation: {
     createLedger: (
       _: unknown,
       { input }: { input: { displayName: string; kind: string; last4?: string; bankId: string } },
-    ) => prisma.ledger.create({ data: input as any, include: { bank: true } }),
-    updateLedger: (
+      ctx: Context,
+    ) => {
+      const userId = requireAuth(ctx);
+      return prisma.ledger.create({
+        data: { ...input, userId } as any,
+        include: { bank: true },
+      });
+    },
+    updateLedger: async (
       _: unknown,
       { id, input }: { id: string; input: Partial<{ displayName: string; kind: string; last4: string }> },
-    ) => prisma.ledger.update({ where: { id }, data: input as any, include: { bank: true } }),
-    deleteLedger: async (_: unknown, { id }: { id: string }) => {
+      ctx: Context,
+    ) => {
+      const userId = requireAuth(ctx);
+      const owned = await prisma.ledger.findFirst({ where: { id, userId } });
+      if (!owned) {
+        throw new GraphQLError('Ledger not found', { extensions: { code: 'NOT_FOUND' } });
+      }
+      return prisma.ledger.update({ where: { id }, data: input as any, include: { bank: true } });
+    },
+    deleteLedger: async (_: unknown, { id }: { id: string }, ctx: Context) => {
+      const userId = requireAuth(ctx);
+      const owned = await prisma.ledger.findFirst({ where: { id, userId } });
+      if (!owned) {
+        throw new GraphQLError('Ledger not found', { extensions: { code: 'NOT_FOUND' } });
+      }
       try {
         await prisma.ledger.delete({ where: { id } });
       } catch (e) {
