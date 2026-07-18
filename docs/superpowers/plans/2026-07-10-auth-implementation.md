@@ -504,6 +504,7 @@ test('verifyAppleIdToken returns claims when signature, issuer, audience and non
         email: 'person@example.com',
         email_verified: true,
         nonce: hashedNonce,
+        exp: Math.floor(Date.now() / 1000) + 3600,
       },
     }),
   };
@@ -526,10 +527,12 @@ test('verifyAppleIdToken rejects when the nonce does not match', async (t) => {
         email: 'person@example.com',
         email_verified: true,
         nonce: 'wrong-hash',
+        exp: Math.floor(Date.now() / 1000) + 3600,
       },
     }),
   };
   t.mock.module('jose', { namedExports: fakeJose });
+  delete require.cache[require.resolve('./appleAuth')];
   const { verifyAppleIdToken } = await import('./appleAuth');
 
   await assert.rejects(
@@ -547,6 +550,7 @@ test('verifyAppleIdToken rejects when jose throws (bad signature/issuer/expiry)'
     },
   };
   t.mock.module('jose', { namedExports: fakeJose });
+  delete require.cache[require.resolve('./appleAuth')];
   const { verifyAppleIdToken } = await import('./appleAuth');
 
   await assert.rejects(
@@ -555,6 +559,12 @@ test('verifyAppleIdToken rejects when jose throws (bad signature/issuer/expiry)'
   );
 });
 ```
+
+Note (documented post-implementation): the require.cache clears before the 2nd/3rd
+re-imports, and the `exp` field in the mocked payloads, are both required — without
+them the 2nd/3rd tests silently pass against a stale cached module, or fail closed
+before their assertions run. See Task 5's actual implementation for the verified-working
+version.
 
 - [ ] **Step 5: Run test to verify it fails**
 
@@ -681,6 +691,7 @@ test('verifyGoogleIdToken returns claims when audience and nonce check out', asy
         email: 'person@example.com',
         email_verified: true,
         nonce: 'expected-nonce',
+        exp: Math.floor(Date.now() / 1000) + 3600,
       }),
     },
   });
