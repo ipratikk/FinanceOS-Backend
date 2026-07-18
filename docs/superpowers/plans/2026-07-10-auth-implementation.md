@@ -704,6 +704,7 @@ test('verifyGoogleIdToken rejects when nonce does not match', async (t) => {
       }),
     },
   });
+  delete require.cache[require.resolve('./googleAuth')];
   const { verifyGoogleIdToken } = await import('./googleAuth');
 
   await assert.rejects(
@@ -717,6 +718,7 @@ test('verifyGoogleIdToken rejects when the library throws', async (t) => {
   t.mock.module('google-auth-library', {
     namedExports: { OAuth2Client: fakeOAuth2ClientClass(null, true) },
   });
+  delete require.cache[require.resolve('./googleAuth')];
   const { verifyGoogleIdToken } = await import('./googleAuth');
 
   await assert.rejects(
@@ -1645,6 +1647,7 @@ test('me requires authentication', async (t) => {
   for (const [path, mock] of Object.entries(baseMocks())) {
     t.mock.module(path, mock as any);
   }
+  delete require.cache[require.resolve('./auth')];
   const { authResolvers } = await import('./auth');
 
   await assert.rejects(
@@ -1662,6 +1665,7 @@ test('me returns the authenticated user', async (t) => {
   for (const [path, mock] of Object.entries(mocks)) {
     t.mock.module(path, mock as any);
   }
+  delete require.cache[require.resolve('./auth')];
   const { authResolvers } = await import('./auth');
 
   const user = await authResolvers.Query.me(null, {}, { userId: 'user-1' } as any);
@@ -1672,6 +1676,7 @@ test('refreshAccessToken rejects when no X-Refresh-Token header was sent', async
   for (const [path, mock] of Object.entries(baseMocks())) {
     t.mock.module(path, mock as any);
   }
+  delete require.cache[require.resolve('./auth')];
   const { authResolvers } = await import('./auth');
 
   await assert.rejects(
