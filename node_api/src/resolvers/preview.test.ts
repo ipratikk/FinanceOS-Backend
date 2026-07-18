@@ -25,10 +25,11 @@ test('previewStatement maps password_required through', async (t) => {
     },
   });
 
-  const result = await previewResolvers.Mutation.previewStatement(null, {
-    file: fakeFile,
-    password: { ephemeralPublicKey: 'AA==', ciphertext: 'AA==' },
-  });
+  const result = await previewResolvers.Mutation.previewStatement(
+    null,
+    { file: fakeFile, password: { ephemeralPublicKey: 'AA==', ciphertext: 'AA==' } },
+    { userId: 'user-1', ip: 'unknown' } as any,
+  );
 
   assert.strictEqual(result.passwordRequired, true);
   assert.strictEqual(passwordCrypto.decryptPassword.mock.calls.length, 1);

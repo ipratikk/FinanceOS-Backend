@@ -1,6 +1,8 @@
+import { GraphQLError } from 'graphql';
 import { parseFile, importTransactions } from '../services/python';
 import { decryptPassword, EncryptedPassword } from '../services/passwordCrypto';
 import prisma from '../prisma/client';
+import { requireAuth, Context } from '../services/authContext';
 
 interface FileUpload {
   filename: string;
@@ -18,7 +20,20 @@ export const uploadResolvers = {
         file,
         password,
       }: { ledgerId: string; file: Promise<FileUpload>; password?: EncryptedPassword },
+      ctx: Context,
     ) => {
+      const userId = requireAuth(ctx);
+
+      // Ownership check BEFORE any call into python_service — python_service
+      // trusts ledgerId blindly, so this is the only place enforcing it.
+      const ledger = await prisma.ledger.findFirst({
+        where: { id: ledgerId, userId },
+        include: { bank: true },
+      });
+      if (!ledger) {
+        throw new GraphQLError('Ledger not found', { extensions: { code: 'NOT_FOUND' } });
+      }
+
       const { filename, createReadStream } = await file;
 
       const chunks: Buffer[] = [];
@@ -36,11 +51,6 @@ export const uploadResolvers = {
         throw new Error('Incorrect or missing password for this file');
       }
       const imported = await importTransactions(ledgerId, parsed.transactions);
-
-      const ledger = await prisma.ledger.findUniqueOrThrow({
-        where: { id: ledgerId },
-        include: { bank: true },
-      });
 
       return {
         imported: imported.imported,

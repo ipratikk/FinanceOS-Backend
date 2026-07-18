@@ -1,5 +1,6 @@
 import { parseFile } from '../services/python';
 import { decryptPassword, EncryptedPassword } from '../services/passwordCrypto';
+import { requireAuth, Context } from '../services/authContext';
 
 interface FileUpload {
   filename: string;
@@ -13,7 +14,10 @@ export const previewResolvers = {
     previewStatement: async (
       _: unknown,
       { file, password }: { file: Promise<FileUpload>; password?: EncryptedPassword },
+      ctx: Context,
     ) => {
+      requireAuth(ctx);
+
       const { filename, createReadStream } = await file;
 
       const chunks: Buffer[] = [];
