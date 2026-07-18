@@ -2406,6 +2406,7 @@ test('uploadStatement rejects before touching python_service when the caller doe
 
   t.mock.module('../services/python.ts', { namedExports: pythonService });
   t.mock.module('../prisma/client.ts', { defaultExport: prismaMock });
+  delete require.cache[require.resolve('./upload')];
   const { uploadResolvers } = await import('./upload');
 
   const fakeFile = Promise.resolve({
