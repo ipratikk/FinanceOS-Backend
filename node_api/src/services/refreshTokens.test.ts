@@ -51,7 +51,11 @@ function fakePrisma() {
         return { count };
       },
       findMany: async (args: any) => {
-        return [...rows.values()].filter((r) => r.userId === args.where.userId && !r.revokedAt);
+        return [...rows.values()].filter((r) => {
+          if (r.userId !== args.where.userId) return false;
+          if ('revokedAt' in args.where && args.where.revokedAt === null && r.revokedAt) return false;
+          return true;
+        });
       },
     },
   };
