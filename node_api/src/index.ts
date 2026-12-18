@@ -8,6 +8,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { graphqlUploadExpress } from 'graphql-upload-ts';
 import { resolvers } from './resolvers/index';
+import { buildContext } from './services/authContext';
 
 const typeDefs = readFileSync(join(__dirname, 'schema/typedefs.graphql'), 'utf-8');
 
@@ -28,7 +29,9 @@ async function main() {
     cors<cors.CorsRequest>(),
     graphqlUploadExpress({ maxFileSize: 50 * 1024 * 1024, maxFiles: 1 }),
     express.json(),
-    expressMiddleware(server),
+    expressMiddleware(server, {
+      context: async ({ req }) => buildContext({ req: { headers: req.headers as any, ip: req.ip } }),
+    }),
   );
 
   app.get('/health', (_req, res) => {

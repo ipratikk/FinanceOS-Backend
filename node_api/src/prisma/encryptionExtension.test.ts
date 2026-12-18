@@ -7,12 +7,16 @@ import { encrypt } from '../services/columnCrypto';
 const rawClient = new PrismaClient();
 
 test('last4 is encrypted at rest and decrypted on read', async () => {
+  const user = await rawClient.user.create({
+    data: { email: `encryption-test-${Date.now()}@example.com` },
+  });
+
   const bank = await rawClient.bank.create({
     data: { name: 'Encryption Test Bank', code: `ENCTEST${Date.now()}` },
   });
 
   const ledger = await prisma.ledger.create({
-    data: { displayName: 'Encryption Test Ledger', kind: 'BANK_ACCOUNT', last4: '4242', bankId: bank.id },
+    data: { displayName: 'Encryption Test Ledger', kind: 'BANK_ACCOUNT', last4: '4242', bankId: bank.id, userId: user.id },
   });
 
   // The critical assertion: read the RAW row via the unextended client.
@@ -33,28 +37,38 @@ test('last4 is encrypted at rest and decrypted on read', async () => {
 
   await rawClient.ledger.delete({ where: { id: ledger.id } });
   await rawClient.bank.delete({ where: { id: bank.id } });
+  await rawClient.user.delete({ where: { id: user.id } });
 });
 
 test('null last4 round-trips as null', async () => {
+  const user = await rawClient.user.create({
+    data: { email: `encryption-test-${Date.now()}@example.com` },
+  });
+
   const bank = await rawClient.bank.create({
     data: { name: 'Encryption Test Bank 2', code: `ENCTEST2${Date.now()}` },
   });
   const ledger = await prisma.ledger.create({
-    data: { displayName: 'No Last4 Ledger', kind: 'WALLET', bankId: bank.id },
+    data: { displayName: 'No Last4 Ledger', kind: 'WALLET', bankId: bank.id, userId: user.id },
   });
   const read = await prisma.ledger.findUnique({ where: { id: ledger.id } });
   assert.strictEqual(read?.last4, null);
 
   await rawClient.ledger.delete({ where: { id: ledger.id } });
   await rawClient.bank.delete({ where: { id: bank.id } });
+  await rawClient.user.delete({ where: { id: user.id } });
 });
 
 test('transaction narration decrypts on read, merchant null passes through', async () => {
+  const user = await rawClient.user.create({
+    data: { email: `encryption-test-${Date.now()}@example.com` },
+  });
+
   const bank = await rawClient.bank.create({
     data: { name: 'Encryption Test Bank 3', code: `ENCTEST3${Date.now()}` },
   });
   const ledger = await rawClient.ledger.create({
-    data: { displayName: 'Txn Test Ledger', kind: 'BANK_ACCOUNT', bankId: bank.id },
+    data: { displayName: 'Txn Test Ledger', kind: 'BANK_ACCOUNT', bankId: bank.id, userId: user.id },
   });
 
   const plaintextNarration = 'SWIGGY BANGALORE';
@@ -81,4 +95,5 @@ test('transaction narration decrypts on read, merchant null passes through', asy
   await rawClient.transaction.delete({ where: { id: transaction.id } });
   await rawClient.ledger.delete({ where: { id: ledger.id } });
   await rawClient.bank.delete({ where: { id: bank.id } });
+  await rawClient.user.delete({ where: { id: user.id } });
 });
