@@ -1,4 +1,3 @@
-import { Prisma } from '@prisma/client';
 import { GraphQLError } from 'graphql';
 import prisma from '../prisma/client';
 import { requireAuth, Context } from '../services/authContext';
@@ -54,21 +53,36 @@ export const ledgerResolvers = {
       if (!current) throw notFound('Ledger');
       throw revisionConflict(plainRow(current));
     },
-    deleteLedger: async (_: unknown, { id }: { id: string }, ctx: Context) => {
+    deleteLedger: async (
+      _: unknown,
+      { id, baseRevision }: { id: string; baseRevision?: number | null },
+      ctx: Context,
+    ) => {
       const userId = requireAuth(ctx);
       const owned = await prisma.ledger.findFirst({ where: { id, userId } });
-      if (!owned) {
-        throw new GraphQLError('Ledger not found', { extensions: { code: 'NOT_FOUND' } });
-      }
-      try {
-        await prisma.ledger.delete({ where: { id } });
-      } catch (e) {
-        if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2025') {
-          throw new GraphQLError('Ledger not found', { extensions: { code: 'NOT_FOUND' } });
+      if (!owned) throw notFound('Ledger');
+      if (owned.deletedAt) return true; // idempotent: already tombstoned
+
+      // Tombstone the ledger and all its transactions in one DB transaction (spec D-09).
+      // The ledger row is the compare-and-set point; a stale baseRevision rolls everything back.
+      const now = new Date();
+      return prisma.$transaction(async (tx) => {
+        const applied = await tx.ledger.updateMany({
+          where: { id, userId, deletedAt: null, ...(baseRevision != null ? { revision: baseRevision } : {}) },
+          data: { deletedAt: now },
+        });
+        if (applied.count === 0) {
+          const current = await tx.ledger.findFirst({ where: { id, userId } });
+          if (!current) throw notFound('Ledger');
+          if (current.deletedAt) return true;
+          throw revisionConflict(plainRow(current));
         }
-        throw e;
-      }
-      return true;
+        await tx.transaction.updateMany({
+          where: { ledgerId: id, deletedAt: null },
+          data: { deletedAt: now },
+        });
+        return true;
+      });
     },
   },
   Ledger: {
