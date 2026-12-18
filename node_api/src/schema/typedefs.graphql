@@ -212,9 +212,9 @@ type Mutation {
   createLedger(input: CreateLedgerInput!): Ledger!
   "baseRevision: revision the client last saw. Stale value returns CONFLICT with extensions.current."
   updateLedger(id: ID!, input: UpdateLedgerInput!, baseRevision: Int): Ledger!
-  deleteLedger(id: ID!): Boolean!
+  deleteLedger(id: ID!, baseRevision: Int): Boolean!
   recategorize(transactionId: ID!, category: String!, baseRevision: Int): Transaction!
-  deleteTransaction(id: ID!): Boolean!
+  deleteTransaction(id: ID!, baseRevision: Int): Boolean!
   createBank(input: CreateBankInput!): Bank!
   clearAllData: Boolean!
 }

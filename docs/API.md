@@ -1,6 +1,6 @@
 # FinanceOS API Reference
 
-> Auto-generated 2026-12-18 21:16 UTC from `node_api/src/schema/typedefs.graphql`. Do not edit manually.
+> Auto-generated 2026-12-18 21:17 UTC from `node_api/src/schema/typedefs.graphql`. Do not edit manually.
 
 ## Endpoint
 
@@ -210,6 +210,7 @@ _Delete a ledger and all its transactions._
 **Arguments:**
 
 - `id: ID!`
+- `baseRevision: Int`
 
 **Returns:** `Boolean!`
 
@@ -230,6 +231,7 @@ _Delete a single transaction by ID._
 **Arguments:**
 
 - `id: ID!`
+- `baseRevision: Int`
 
 **Returns:** `Boolean!`
 

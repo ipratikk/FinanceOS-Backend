@@ -75,14 +75,27 @@ export const transactionResolvers = {
       if (!current) throw notFound('Transaction');
       throw revisionConflict(plainRow(current));
     },
-    deleteTransaction: async (_: unknown, { id }: { id: string }, ctx: Context) => {
+    deleteTransaction: async (
+      _: unknown,
+      { id, baseRevision }: { id: string; baseRevision?: number | null },
+      ctx: Context,
+    ) => {
       const userId = requireAuth(ctx);
       const owned = await prisma.transaction.findFirst({ where: { id, ledger: { userId } } });
-      if (!owned) {
-        throw new GraphQLError('Transaction not found', { extensions: { code: 'NOT_FOUND' } });
-      }
-      await prisma.transaction.delete({ where: { id } });
-      return true;
+      if (!owned) throw notFound('Transaction');
+      if (owned.deletedAt) return true; // idempotent: already tombstoned
+
+      // Tombstone, never hard-delete: clients learn of the delete via the change log, and the
+      // unique (ledgerId, sourceFingerprint) key keeps a re-import from resurrecting the row.
+      const applied = await prisma.transaction.updateMany({
+        where: { id, ledger: { userId }, deletedAt: null, ...(baseRevision != null ? { revision: baseRevision } : {}) },
+        data: { deletedAt: new Date() },
+      });
+      if (applied.count === 1) return true;
+      const current = await prisma.transaction.findFirst({ where: { id, ledger: { userId } } });
+      if (!current) throw notFound('Transaction');
+      if (current.deletedAt) return true;
+      throw revisionConflict(plainRow(current));
     },
   },
   Transaction: {
