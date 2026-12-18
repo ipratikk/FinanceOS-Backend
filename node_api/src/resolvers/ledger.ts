@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { GraphQLError } from 'graphql';
 import prisma from '../prisma/client';
 import { requireAuth, Context } from '../services/authContext';
+import { plainRow, revisionConflict, notFound } from '../services/revisionConflict';
 
 export const ledgerResolvers = {
   Query: {
@@ -28,15 +29,30 @@ export const ledgerResolvers = {
     },
     updateLedger: async (
       _: unknown,
-      { id, input }: { id: string; input: Partial<{ displayName: string; kind: string; last4: string }> },
+      {
+        id,
+        input,
+        baseRevision,
+      }: { id: string; input: Partial<{ displayName: string; kind: string; last4: string }>; baseRevision?: number | null },
       ctx: Context,
     ) => {
       const userId = requireAuth(ctx);
-      const owned = await prisma.ledger.findFirst({ where: { id, userId } });
-      if (!owned) {
-        throw new GraphQLError('Ledger not found', { extensions: { code: 'NOT_FOUND' } });
+      if (baseRevision == null) {
+        const owned = await prisma.ledger.findFirst({ where: { id, userId, deletedAt: null } });
+        if (!owned) throw notFound('Ledger');
+        return prisma.ledger.update({ where: { id }, data: input as any, include: { bank: true } });
       }
-      return prisma.ledger.update({ where: { id }, data: input as any, include: { bank: true } });
+      // Compare-and-set, same as recategorize.
+      const applied = await prisma.ledger.updateMany({
+        where: { id, userId, deletedAt: null, revision: baseRevision },
+        data: input as any,
+      });
+      if (applied.count === 1) {
+        return prisma.ledger.findUniqueOrThrow({ where: { id }, include: { bank: true } });
+      }
+      const current = await prisma.ledger.findFirst({ where: { id, userId } });
+      if (!current) throw notFound('Ledger');
+      throw revisionConflict(plainRow(current));
     },
     deleteLedger: async (_: unknown, { id }: { id: string }, ctx: Context) => {
       const userId = requireAuth(ctx);

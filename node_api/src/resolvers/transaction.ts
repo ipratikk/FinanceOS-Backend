@@ -2,6 +2,7 @@
 import { GraphQLError } from 'graphql';
 import prisma from '../prisma/client';
 import { requireAuth, Context } from '../services/authContext';
+import { plainRow, revisionConflict, notFound, badInput } from '../services/revisionConflict';
 
 export const transactionResolvers = {
   Query: {
@@ -41,21 +42,38 @@ export const transactionResolvers = {
   Mutation: {
     recategorize: async (
       _: unknown,
-      { transactionId, category }: { transactionId: string; category: string },
+      { transactionId, category, baseRevision }: { transactionId: string; category: string; baseRevision?: number | null },
       ctx: Context,
     ) => {
       const userId = requireAuth(ctx);
-      const owned = await prisma.transaction.findFirst({
+      if (!category || category.trim() === '') {
+        throw badInput('category must be a non-empty string');
+      }
+      const data = { category, categorySource: 'MANUAL' as const };
+
+      if (baseRevision == null) {
+        // Legacy client (pre-sync): no revision check, tombstones are not editable.
+        const owned = await prisma.transaction.findFirst({
+          where: { id: transactionId, ledger: { userId }, deletedAt: null },
+        });
+        if (!owned) throw notFound('Transaction');
+        return prisma.transaction.update({ where: { id: transactionId }, data, include: { ledger: true } });
+      }
+
+      // Compare-and-set: the revision check and the write are one UPDATE, so two
+      // concurrent edits with the same baseRevision cannot both succeed.
+      const applied = await prisma.transaction.updateMany({
+        where: { id: transactionId, ledger: { userId }, deletedAt: null, revision: baseRevision },
+        data,
+      });
+      if (applied.count === 1) {
+        return prisma.transaction.findUniqueOrThrow({ where: { id: transactionId }, include: { ledger: true } });
+      }
+      const current = await prisma.transaction.findFirst({
         where: { id: transactionId, ledger: { userId } },
       });
-      if (!owned) {
-        throw new GraphQLError('Transaction not found', { extensions: { code: 'NOT_FOUND' } });
-      }
-      return prisma.transaction.update({
-        where: { id: transactionId },
-        data: { category },
-        include: { ledger: true },
-      });
+      if (!current) throw notFound('Transaction');
+      throw revisionConflict(plainRow(current));
     },
     deleteTransaction: async (_: unknown, { id }: { id: string }, ctx: Context) => {
       const userId = requireAuth(ctx);
