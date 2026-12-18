@@ -1,6 +1,6 @@
 # FinanceOS API Reference
 
-> Auto-generated 2026-12-18 21:13 UTC from `node_api/src/schema/typedefs.graphql`. Do not edit manually.
+> Auto-generated 2026-12-18 21:16 UTC from `node_api/src/schema/typedefs.graphql`. Do not edit manually.
 
 ## Endpoint
 
@@ -189,6 +189,10 @@ _Create a new ledger under an existing bank._
 
 **Returns:** `Ledger!`
 
+### `"baseRevision: revision the client last saw. Stale value returns CONFLICT with extensions.current."`
+
+**Returns:** ``
+
 ### `updateLedger`
 _Update ledger display name, kind, or last4._
 
@@ -196,6 +200,7 @@ _Update ledger display name, kind, or last4._
 
 - `id: ID!`
 - `input: UpdateLedgerInput!`
+- `baseRevision: Int`
 
 **Returns:** `Ledger!`
 
@@ -215,6 +220,7 @@ _Override the category on a transaction._
 
 - `transactionId: ID!`
 - `category: String!`
+- `baseRevision: Int`
 
 **Returns:** `Transaction!`
 
