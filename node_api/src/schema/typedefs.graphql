@@ -211,10 +211,10 @@ type Mutation {
   previewStatement(file: Upload!, password: EncryptedPassword): StatementPreview!
   createLedger(input: CreateLedgerInput!): Ledger!
   "baseRevision: revision the client last saw. Stale value returns CONFLICT with extensions.current."
-  updateLedger(id: ID!, input: UpdateLedgerInput!, baseRevision: Int): Ledger!
-  deleteLedger(id: ID!, baseRevision: Int): Boolean!
-  recategorize(transactionId: ID!, category: String!, baseRevision: Int): Transaction!
-  deleteTransaction(id: ID!, baseRevision: Int): Boolean!
+  updateLedger(id: ID!, input: UpdateLedgerInput!, baseRevision: Int, mutationId: ID): Ledger!
+  deleteLedger(id: ID!, baseRevision: Int, mutationId: ID): Boolean!
+  recategorize(transactionId: ID!, category: String!, baseRevision: Int, mutationId: ID): Transaction!
+  deleteTransaction(id: ID!, baseRevision: Int, mutationId: ID): Boolean!
   createBank(input: CreateBankInput!): Bank!
   clearAllData: Boolean!
 }

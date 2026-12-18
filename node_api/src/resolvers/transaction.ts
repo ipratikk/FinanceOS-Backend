@@ -3,6 +3,7 @@ import { GraphQLError } from 'graphql';
 import prisma from '../prisma/client';
 import { requireAuth, Context } from '../services/authContext';
 import { invalidateLedgerAnalytics } from '../services/analyticsCache';
+import { applyOnce } from '../services/idempotency';
 import { plainRow, revisionConflict, notFound, badInput } from '../services/revisionConflict';
 
 export const transactionResolvers = {
@@ -43,7 +44,12 @@ export const transactionResolvers = {
   Mutation: {
     recategorize: async (
       _: unknown,
-      { transactionId, category, baseRevision }: { transactionId: string; category: string; baseRevision?: number | null },
+      {
+        transactionId,
+        category,
+        baseRevision,
+        mutationId,
+      }: { transactionId: string; category: string; baseRevision?: number | null; mutationId?: string | null },
       ctx: Context,
     ) => {
       const userId = requireAuth(ctx);
@@ -52,58 +58,60 @@ export const transactionResolvers = {
       }
       const data = { category, categorySource: 'MANUAL' as const };
 
-      if (baseRevision == null) {
-        // Legacy client (pre-sync): no revision check, tombstones are not editable.
-        const owned = await prisma.transaction.findFirst({
-          where: { id: transactionId, ledger: { userId }, deletedAt: null },
+      const { result, replayed } = await applyOnce(userId, mutationId, async (db) => {
+        if (baseRevision == null) {
+          // Legacy client (pre-sync): no revision check; tombstones are not editable.
+          const owned = await db.transaction.findFirst({
+            where: { id: transactionId, ledger: { userId }, deletedAt: null },
+          });
+          if (!owned) throw notFound('Transaction');
+          await db.transaction.update({ where: { id: transactionId }, data });
+          return { entityId: transactionId, ledgerId: owned.ledgerId, changed: true };
+        }
+        // Compare-and-set: the revision check and the write are one UPDATE.
+        const applied = await db.transaction.updateMany({
+          where: { id: transactionId, ledger: { userId }, deletedAt: null, revision: baseRevision },
+          data,
         });
-        if (!owned) throw notFound('Transaction');
-        const row = await prisma.transaction.update({ where: { id: transactionId }, data, include: { ledger: true } });
-        await invalidateLedgerAnalytics(row.ledgerId);
-        return row;
-      }
+        if (applied.count === 1) {
+          const row = await db.transaction.findUniqueOrThrow({ where: { id: transactionId } });
+          return { entityId: transactionId, ledgerId: row.ledgerId, changed: true };
+        }
+        const current = await db.transaction.findFirst({ where: { id: transactionId, ledger: { userId } } });
+        if (!current) throw notFound('Transaction');
+        throw revisionConflict(plainRow(current));
+      });
 
-      // Compare-and-set: the revision check and the write are one UPDATE, so two
-      // concurrent edits with the same baseRevision cannot both succeed.
-      const applied = await prisma.transaction.updateMany({
-        where: { id: transactionId, ledger: { userId }, deletedAt: null, revision: baseRevision },
-        data,
+      const row = await prisma.transaction.findUniqueOrThrow({
+        where: { id: result.entityId },
+        include: { ledger: true },
       });
-      if (applied.count === 1) {
-        const row = await prisma.transaction.findUniqueOrThrow({ where: { id: transactionId }, include: { ledger: true } });
-        await invalidateLedgerAnalytics(row.ledgerId);
-        return row;
-      }
-      const current = await prisma.transaction.findFirst({
-        where: { id: transactionId, ledger: { userId } },
-      });
-      if (!current) throw notFound('Transaction');
-      throw revisionConflict(plainRow(current));
+      if (!replayed && result.changed) await invalidateLedgerAnalytics(result.ledgerId);
+      return row;
     },
     deleteTransaction: async (
       _: unknown,
-      { id, baseRevision }: { id: string; baseRevision?: number | null },
+      { id, baseRevision, mutationId }: { id: string; baseRevision?: number | null; mutationId?: string | null },
       ctx: Context,
     ) => {
       const userId = requireAuth(ctx);
-      const owned = await prisma.transaction.findFirst({ where: { id, ledger: { userId } } });
-      if (!owned) throw notFound('Transaction');
-      if (owned.deletedAt) return true; // idempotent: already tombstoned
-
-      // Tombstone, never hard-delete: clients learn of the delete via the change log, and the
-      // unique (ledgerId, sourceFingerprint) key keeps a re-import from resurrecting the row.
-      const applied = await prisma.transaction.updateMany({
-        where: { id, ledger: { userId }, deletedAt: null, ...(baseRevision != null ? { revision: baseRevision } : {}) },
-        data: { deletedAt: new Date() },
+      const { result, replayed } = await applyOnce(userId, mutationId, async (db) => {
+        const owned = await db.transaction.findFirst({ where: { id, ledger: { userId } } });
+        if (!owned) throw notFound('Transaction');
+        if (owned.deletedAt) return { entityId: id, ledgerId: owned.ledgerId, changed: false }; // idempotent
+        // Tombstone, never hard-delete: clients learn of the delete via the change log.
+        const applied = await db.transaction.updateMany({
+          where: { id, ledger: { userId }, deletedAt: null, ...(baseRevision != null ? { revision: baseRevision } : {}) },
+          data: { deletedAt: new Date() },
+        });
+        if (applied.count === 1) return { entityId: id, ledgerId: owned.ledgerId, changed: true };
+        const current = await db.transaction.findFirst({ where: { id, ledger: { userId } } });
+        if (!current) throw notFound('Transaction');
+        if (current.deletedAt) return { entityId: id, ledgerId: current.ledgerId, changed: false };
+        throw revisionConflict(plainRow(current));
       });
-      if (applied.count === 1) {
-        await invalidateLedgerAnalytics(owned.ledgerId);
-        return true;
-      }
-      const current = await prisma.transaction.findFirst({ where: { id, ledger: { userId } } });
-      if (!current) throw notFound('Transaction');
-      if (current.deletedAt) return true;
-      throw revisionConflict(plainRow(current));
+      if (!replayed && result.changed) await invalidateLedgerAnalytics(result.ledgerId);
+      return true;
     },
   },
   Transaction: {
