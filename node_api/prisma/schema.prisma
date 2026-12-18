@@ -14,6 +14,47 @@ model Bank {
   ledgers Ledger[]
 }
 
+model User {
+  id            String         @id @default(uuid())
+  email         String         @unique
+  createdAt     DateTime       @default(now())
+  identities    UserIdentity[]
+  refreshTokens RefreshToken[]
+  ledgers       Ledger[]
+}
+
+model UserIdentity {
+  id             String       @id @default(uuid())
+  userId         String
+  user           User         @relation(fields: [userId], references: [id])
+  provider       AuthProvider
+  providerUserId String
+  email          String
+  createdAt      DateTime     @default(now())
+
+  @@unique([provider, providerUserId])
+}
+
+model RefreshToken {
+  id                String    @id @default(uuid())
+  userId            String
+  user              User      @relation(fields: [userId], references: [id])
+  familyId          String
+  deviceLabel       String?
+  tokenHash         String    @unique
+  expiresAt         DateTime
+  absoluteExpiresAt DateTime
+  revokedAt         DateTime?
+  createdAt         DateTime  @default(now())
+
+  @@index([familyId])
+}
+
+enum AuthProvider {
+  APPLE
+  GOOGLE
+}
+
 model Ledger {
   id               String            @id @default(uuid())
   displayName      String
@@ -21,6 +62,8 @@ model Ledger {
   last4            String?
   bankId           String
   bank             Bank              @relation(fields: [bankId], references: [id])
+  userId           String
+  user             User              @relation(fields: [userId], references: [id])
   transactions     Transaction[]
   statementImports StatementImport[]
   createdAt        DateTime          @default(now())

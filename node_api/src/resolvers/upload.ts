@@ -1,3 +1,4 @@
+import { GraphQLError } from 'graphql';
 import { parseFile, importTransactions, ParsedTransaction } from '../services/python';
 
 /** Closing balance printed on the statement's latest-dated row (ties resolve to the later row). */
@@ -16,6 +17,7 @@ function latestClosingBalance(
 }
 import { decryptPassword, EncryptedPassword } from '../services/passwordCrypto';
 import prisma from '../prisma/client';
+import { requireAuth, Context } from '../services/authContext';
 
 interface FileUpload {
   filename: string;
@@ -33,7 +35,20 @@ export const uploadResolvers = {
         file,
         password,
       }: { ledgerId: string; file: Promise<FileUpload>; password?: EncryptedPassword },
+      ctx: Context,
     ) => {
+      const userId = requireAuth(ctx);
+
+      // Ownership check BEFORE any call into python_service — python_service
+      // trusts ledgerId blindly, so this is the only place enforcing it.
+      const ledger = await prisma.ledger.findFirst({
+        where: { id: ledgerId, userId },
+        include: { bank: true },
+      });
+      if (!ledger) {
+        throw new GraphQLError('Ledger not found', { extensions: { code: 'NOT_FOUND' } });
+      }
+
       const { filename, createReadStream } = await file;
 
       const chunks: Buffer[] = [];
@@ -60,11 +75,6 @@ export const uploadResolvers = {
           closingBalance: closing?.balance ?? null,
           closingBalanceAsOf: closing?.asOf ?? null,
         },
-      });
-
-      const ledger = await prisma.ledger.findUniqueOrThrow({
-        where: { id: ledgerId },
-        include: { bank: true },
       });
 
       return {

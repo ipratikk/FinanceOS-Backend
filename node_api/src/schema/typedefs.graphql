@@ -19,6 +19,29 @@ type Bank {
   ledgers: [Ledger!]!
 }
 
+enum AuthProvider {
+  APPLE
+  GOOGLE
+}
+
+type User {
+  id: ID!
+  email: String!
+}
+
+type AuthPayload {
+  accessToken: String!
+  refreshToken: String!
+  user: User!
+}
+
+type Session {
+  id: ID!
+  deviceLabel: String
+  createdAt: String!
+  current: Boolean!
+}
+
 type Ledger {
   id: ID!
   displayName: String!
@@ -118,14 +141,23 @@ input CreateBankInput {
 
 type Query {
   health: String!
+  me: User!
+  mySessions: [Session!]!
   banks: [Bank!]!
   ledger(id: ID!): Ledger
   ledgers: [Ledger!]!
   transactions(ledgerId: ID, filter: TransactionFilter, limit: Int): [Transaction!]!
-  analytics(ledgerId: ID, from: String, to: String): SpendingSummary!
+  analytics(ledgerId: ID!, from: String, to: String): SpendingSummary!
 }
 
 type Mutation {
+  signInWithApple(idToken: String!, nonce: String!, deviceLabel: String): AuthPayload!
+  signInWithGoogle(idToken: String!, nonce: String!, deviceLabel: String): AuthPayload!
+  linkIdentity(provider: AuthProvider!, idToken: String!, nonce: String!): User!
+  refreshAccessToken: AuthPayload!
+  logout: Boolean!
+  logoutAllDevices: Boolean!
+  revokeSession(id: ID!): Boolean!
   uploadStatement(ledgerId: ID!, file: Upload!, password: EncryptedPassword): ImportResult!
   previewStatement(file: Upload!, password: EncryptedPassword): StatementPreview!
   createLedger(input: CreateLedgerInput!): Ledger!

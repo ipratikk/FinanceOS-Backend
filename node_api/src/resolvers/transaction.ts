@@ -1,17 +1,31 @@
+// node_api/src/resolvers/transaction.ts
+import { GraphQLError } from 'graphql';
 import prisma from '../prisma/client';
+import { requireAuth, Context } from '../services/authContext';
 
 export const transactionResolvers = {
   Query: {
-    transactions: (
+    transactions: async (
       _: unknown,
       { ledgerId, filter, limit }: {
         ledgerId?: string;
         filter?: { from?: string; to?: string; category?: string; minAmount?: number; maxAmount?: number };
         limit?: number;
       },
+      ctx: Context,
     ) => {
-      const where: Record<string, unknown> = {};
-      if (ledgerId) where.ledgerId = ledgerId;
+      const userId = requireAuth(ctx);
+
+      if (ledgerId) {
+        const owned = await prisma.ledger.findFirst({ where: { id: ledgerId, userId } });
+        if (!owned) {
+          throw new GraphQLError('Ledger not found', { extensions: { code: 'NOT_FOUND' } });
+        }
+      }
+
+      const where: Record<string, unknown> = ledgerId
+        ? { ledgerId }
+        : { ledger: { userId } };
       if (filter?.from) where.date = { gte: new Date(filter.from) };
       if (filter?.to) where.date = { ...(where.date as object ?? {}), lte: new Date(filter.to) };
       if (filter?.category) where.category = filter.category;
@@ -25,13 +39,30 @@ export const transactionResolvers = {
     },
   },
   Mutation: {
-    recategorize: (_: unknown, { transactionId, category }: { transactionId: string; category: string }) =>
-      prisma.transaction.update({
+    recategorize: async (
+      _: unknown,
+      { transactionId, category }: { transactionId: string; category: string },
+      ctx: Context,
+    ) => {
+      const userId = requireAuth(ctx);
+      const owned = await prisma.transaction.findFirst({
+        where: { id: transactionId, ledger: { userId } },
+      });
+      if (!owned) {
+        throw new GraphQLError('Transaction not found', { extensions: { code: 'NOT_FOUND' } });
+      }
+      return prisma.transaction.update({
         where: { id: transactionId },
         data: { category },
         include: { ledger: true },
-      }),
-    deleteTransaction: async (_: unknown, { id }: { id: string }) => {
+      });
+    },
+    deleteTransaction: async (_: unknown, { id }: { id: string }, ctx: Context) => {
+      const userId = requireAuth(ctx);
+      const owned = await prisma.transaction.findFirst({ where: { id, ledger: { userId } } });
+      if (!owned) {
+        throw new GraphQLError('Transaction not found', { extensions: { code: 'NOT_FOUND' } });
+      }
       await prisma.transaction.delete({ where: { id } });
       return true;
     },

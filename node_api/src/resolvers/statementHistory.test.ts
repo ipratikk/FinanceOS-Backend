@@ -6,7 +6,7 @@ test('uploadStatement records a StatementImport row after a successful import', 
   const prismaMock = {
     statementImport: { create: async (args: unknown) => { created.push(args); return args; } },
     ledger: {
-      findUniqueOrThrow: async () => ({ id: 'ledger-1', displayName: 'HDFC', bank: {} }),
+      findFirst: async () => ({ id: 'ledger-1', displayName: 'HDFC', bank: {} }),
     },
   };
   const pythonService = {
@@ -29,7 +29,7 @@ test('uploadStatement records a StatementImport row after a successful import', 
       return Readable.from([Buffer.from('a,b')]);
     },
   });
-  await uploadResolvers.Mutation.uploadStatement(null, { ledgerId: 'ledger-1', file });
+  await uploadResolvers.Mutation.uploadStatement(null, { ledgerId: 'ledger-1', file }, { userId: 'user-1' } as any);
 
   assert.deepStrictEqual(created, [{
     data: { ledgerId: 'ledger-1', imported: 1, duplicates: 2, closingBalance: null, closingBalanceAsOf: null },
