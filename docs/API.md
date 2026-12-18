@@ -1,6 +1,6 @@
 # FinanceOS API Reference
 
-> Auto-generated 2026-12-18 22:03 UTC from `node_api/src/schema/typedefs.graphql`. Do not edit manually.
+> Auto-generated 2026-12-18 22:06 UTC from `node_api/src/schema/typedefs.graphql`. Do not edit manually.
 
 ## Endpoint
 
@@ -201,6 +201,7 @@ _Update ledger display name, kind, or last4._
 - `id: ID!`
 - `input: UpdateLedgerInput!`
 - `baseRevision: Int`
+- `mutationId: ID`
 
 **Returns:** `Ledger!`
 
@@ -211,6 +212,7 @@ _Delete a ledger and all its transactions._
 
 - `id: ID!`
 - `baseRevision: Int`
+- `mutationId: ID`
 
 **Returns:** `Boolean!`
 
@@ -222,6 +224,7 @@ _Override the category on a transaction._
 - `transactionId: ID!`
 - `category: String!`
 - `baseRevision: Int`
+- `mutationId: ID`
 
 **Returns:** `Transaction!`
 
@@ -232,6 +235,7 @@ _Delete a single transaction by ID._
 
 - `id: ID!`
 - `baseRevision: Int`
+- `mutationId: ID`
 
 **Returns:** `Boolean!`
 

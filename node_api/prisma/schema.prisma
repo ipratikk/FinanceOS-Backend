@@ -149,3 +149,15 @@ enum ChangeOp {
   UPSERT
   DELETE
 }
+
+/// Idempotency record for client mutations (spec §6). Written in the same DB transaction as the
+/// change it describes, so a retry with the same mutationId cannot apply twice.
+model ClientMutation {
+  userId     String
+  mutationId String
+  resultJson Json
+  createdAt  DateTime @default(now())
+
+  @@id([userId, mutationId])
+  @@index([createdAt])
+}

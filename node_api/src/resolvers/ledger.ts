@@ -3,6 +3,7 @@ import prisma from '../prisma/client';
 import { requireAuth, Context } from '../services/authContext';
 import { plainRow, revisionConflict, notFound } from '../services/revisionConflict';
 import { invalidateLedgerAnalytics } from '../services/analyticsCache';
+import { applyOnce } from '../services/idempotency';
 
 export const ledgerResolvers = {
   Query: {
@@ -33,63 +34,62 @@ export const ledgerResolvers = {
         id,
         input,
         baseRevision,
-      }: { id: string; input: Partial<{ displayName: string; kind: string; last4: string }>; baseRevision?: number | null },
+        mutationId,
+      }: {
+        id: string;
+        input: Partial<{ displayName: string; kind: string; last4: string }>;
+        baseRevision?: number | null;
+        mutationId?: string | null;
+      },
       ctx: Context,
     ) => {
       const userId = requireAuth(ctx);
-      if (baseRevision == null) {
-        const owned = await prisma.ledger.findFirst({ where: { id, userId, deletedAt: null } });
-        if (!owned) throw notFound('Ledger');
-        const row = await prisma.ledger.update({ where: { id }, data: input as any, include: { bank: true } });
-        await invalidateLedgerAnalytics(id);
-        return row;
-      }
-      // Compare-and-set, same as recategorize.
-      const applied = await prisma.ledger.updateMany({
-        where: { id, userId, deletedAt: null, revision: baseRevision },
-        data: input as any,
+      const { result, replayed } = await applyOnce(userId, mutationId, async (db) => {
+        if (baseRevision == null) {
+          const owned = await db.ledger.findFirst({ where: { id, userId, deletedAt: null } });
+          if (!owned) throw notFound('Ledger');
+          await db.ledger.update({ where: { id }, data: input as any });
+          return { entityId: id, ledgerId: id, changed: true };
+        }
+        // Compare-and-set, same as recategorize.
+        const applied = await db.ledger.updateMany({
+          where: { id, userId, deletedAt: null, revision: baseRevision },
+          data: input as any,
+        });
+        if (applied.count === 1) return { entityId: id, ledgerId: id, changed: true };
+        const current = await db.ledger.findFirst({ where: { id, userId } });
+        if (!current) throw notFound('Ledger');
+        throw revisionConflict(plainRow(current));
       });
-      if (applied.count === 1) {
-        const row = await prisma.ledger.findUniqueOrThrow({ where: { id }, include: { bank: true } });
-        await invalidateLedgerAnalytics(id);
-        return row;
-      }
-      const current = await prisma.ledger.findFirst({ where: { id, userId } });
-      if (!current) throw notFound('Ledger');
-      throw revisionConflict(plainRow(current));
+      const row = await prisma.ledger.findUniqueOrThrow({ where: { id: result.entityId }, include: { bank: true } });
+      if (!replayed && result.changed) await invalidateLedgerAnalytics(result.ledgerId);
+      return row;
     },
     deleteLedger: async (
       _: unknown,
-      { id, baseRevision }: { id: string; baseRevision?: number | null },
+      { id, baseRevision, mutationId }: { id: string; baseRevision?: number | null; mutationId?: string | null },
       ctx: Context,
     ) => {
       const userId = requireAuth(ctx);
-      const owned = await prisma.ledger.findFirst({ where: { id, userId } });
-      if (!owned) throw notFound('Ledger');
-      if (owned.deletedAt) return true; // idempotent: already tombstoned
-
-      // Tombstone the ledger and all its transactions in one DB transaction (spec D-09).
-      // The ledger row is the compare-and-set point; a stale baseRevision rolls everything back.
-      const now = new Date();
-      const cascaded = await prisma.$transaction(async (tx) => {
-        const applied = await tx.ledger.updateMany({
+      const { result, replayed } = await applyOnce(userId, mutationId, async (db) => {
+        // Tombstone the ledger and all its transactions in one DB transaction (spec D-09).
+        // The ledger row is the compare-and-set point; a stale baseRevision rolls everything back.
+        const now = new Date();
+        const applied = await db.ledger.updateMany({
           where: { id, userId, deletedAt: null, ...(baseRevision != null ? { revision: baseRevision } : {}) },
           data: { deletedAt: now },
         });
         if (applied.count === 0) {
-          const current = await tx.ledger.findFirst({ where: { id, userId } });
+          const current = await db.ledger.findFirst({ where: { id, userId } });
           if (!current) throw notFound('Ledger');
-          if (current.deletedAt) return true;
+          if (current.deletedAt) return { entityId: id, ledgerId: id, changed: false }; // idempotent
           throw revisionConflict(plainRow(current));
         }
-        await tx.transaction.updateMany({
-          where: { ledgerId: id, deletedAt: null },
-          data: { deletedAt: now },
-        });
-        return true;
+        await db.transaction.updateMany({ where: { ledgerId: id, deletedAt: null }, data: { deletedAt: now } });
+        return { entityId: id, ledgerId: id, changed: true };
       });
-      await invalidateLedgerAnalytics(id);
-      return cascaded;
+      if (!replayed && result.changed) await invalidateLedgerAnalytics(result.ledgerId);
+      return true;
     },
   },
   Ledger: {
