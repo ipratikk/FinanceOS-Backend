@@ -68,6 +68,8 @@ model Ledger {
   statementImports StatementImport[]
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
+  revision         Int               @default(1)
+  deletedAt        DateTime?
 }
 
 /// One row per successful statement upload. Counts only; no filename (may contain account digits).
@@ -96,11 +98,22 @@ model Transaction {
   category          String?
   merchant          String?
   sourceFingerprint String
-  createdAt         DateTime @default(now())
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @default(now()) @updatedAt
+  revision          Int            @default(1)
+  deletedAt         DateTime?
+  categorySource    CategorySource @default(IMPORTED)
 
   @@unique([ledgerId, sourceFingerprint])
   @@index([ledgerId, date])
   @@index([category])
+  @@index([ledgerId, deletedAt])
+}
+
+enum CategorySource {
+  MANUAL
+  AUTOMATIC
+  IMPORTED
 }
 
 enum LedgerKind {
