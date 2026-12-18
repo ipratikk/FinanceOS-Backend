@@ -1,11 +1,18 @@
 // node_api/src/resolvers/revisions.test.ts
 // Real-DB tests for revision checks on mutations (spec §6). Needs migrations applied.
-import { test } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert';
 import crypto from 'crypto';
 import prisma from '../prisma/client';
+import redis from '../services/redisClient';
 import { transactionResolvers } from './transaction';
 import { ledgerResolvers } from './ledger';
+
+// Mutations invalidate the analytics cache, which opens a Redis connection. Close it so the process exits.
+after(async () => {
+  await redis.quit();
+  await prisma.$disconnect();
+});
 
 const rand = () => crypto.randomBytes(6).toString('hex');
 const tm = transactionResolvers.Mutation as any;

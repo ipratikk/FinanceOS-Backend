@@ -2,6 +2,7 @@ import { GraphQLError } from 'graphql';
 import prisma from '../prisma/client';
 import { requireAuth, Context } from '../services/authContext';
 import { plainRow, revisionConflict, notFound } from '../services/revisionConflict';
+import { invalidateLedgerAnalytics } from '../services/analyticsCache';
 
 export const ledgerResolvers = {
   Query: {
@@ -39,7 +40,9 @@ export const ledgerResolvers = {
       if (baseRevision == null) {
         const owned = await prisma.ledger.findFirst({ where: { id, userId, deletedAt: null } });
         if (!owned) throw notFound('Ledger');
-        return prisma.ledger.update({ where: { id }, data: input as any, include: { bank: true } });
+        const row = await prisma.ledger.update({ where: { id }, data: input as any, include: { bank: true } });
+        await invalidateLedgerAnalytics(id);
+        return row;
       }
       // Compare-and-set, same as recategorize.
       const applied = await prisma.ledger.updateMany({
@@ -47,7 +50,9 @@ export const ledgerResolvers = {
         data: input as any,
       });
       if (applied.count === 1) {
-        return prisma.ledger.findUniqueOrThrow({ where: { id }, include: { bank: true } });
+        const row = await prisma.ledger.findUniqueOrThrow({ where: { id }, include: { bank: true } });
+        await invalidateLedgerAnalytics(id);
+        return row;
       }
       const current = await prisma.ledger.findFirst({ where: { id, userId } });
       if (!current) throw notFound('Ledger');
@@ -66,7 +71,7 @@ export const ledgerResolvers = {
       // Tombstone the ledger and all its transactions in one DB transaction (spec D-09).
       // The ledger row is the compare-and-set point; a stale baseRevision rolls everything back.
       const now = new Date();
-      return prisma.$transaction(async (tx) => {
+      const cascaded = await prisma.$transaction(async (tx) => {
         const applied = await tx.ledger.updateMany({
           where: { id, userId, deletedAt: null, ...(baseRevision != null ? { revision: baseRevision } : {}) },
           data: { deletedAt: now },
@@ -83,6 +88,8 @@ export const ledgerResolvers = {
         });
         return true;
       });
+      await invalidateLedgerAnalytics(id);
+      return cascaded;
     },
   },
   Ledger: {
