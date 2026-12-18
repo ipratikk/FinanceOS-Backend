@@ -1,12 +1,19 @@
 // node_api/src/resolvers/tombstones.test.ts
 // Real-DB tests for tombstone deletes (spec §3, §5, §6; tasks B-S07, B-S09, B-S12).
-import { test } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert';
 import crypto from 'crypto';
 import prisma from '../prisma/client';
+import redis from '../services/redisClient';
 import { transactionResolvers } from './transaction';
 import { ledgerResolvers } from './ledger';
 import { syncResolvers } from './sync';
+
+// Mutations invalidate the analytics cache, which opens a Redis connection. Close it so the process exits.
+after(async () => {
+  await redis.quit();
+  await prisma.$disconnect();
+});
 
 const rand = () => crypto.randomBytes(6).toString('hex');
 const tm = transactionResolvers.Mutation as any;

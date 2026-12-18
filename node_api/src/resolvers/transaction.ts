@@ -2,6 +2,7 @@
 import { GraphQLError } from 'graphql';
 import prisma from '../prisma/client';
 import { requireAuth, Context } from '../services/authContext';
+import { invalidateLedgerAnalytics } from '../services/analyticsCache';
 import { plainRow, revisionConflict, notFound, badInput } from '../services/revisionConflict';
 
 export const transactionResolvers = {
@@ -57,7 +58,9 @@ export const transactionResolvers = {
           where: { id: transactionId, ledger: { userId }, deletedAt: null },
         });
         if (!owned) throw notFound('Transaction');
-        return prisma.transaction.update({ where: { id: transactionId }, data, include: { ledger: true } });
+        const row = await prisma.transaction.update({ where: { id: transactionId }, data, include: { ledger: true } });
+        await invalidateLedgerAnalytics(row.ledgerId);
+        return row;
       }
 
       // Compare-and-set: the revision check and the write are one UPDATE, so two
@@ -67,7 +70,9 @@ export const transactionResolvers = {
         data,
       });
       if (applied.count === 1) {
-        return prisma.transaction.findUniqueOrThrow({ where: { id: transactionId }, include: { ledger: true } });
+        const row = await prisma.transaction.findUniqueOrThrow({ where: { id: transactionId }, include: { ledger: true } });
+        await invalidateLedgerAnalytics(row.ledgerId);
+        return row;
       }
       const current = await prisma.transaction.findFirst({
         where: { id: transactionId, ledger: { userId } },
@@ -91,7 +96,10 @@ export const transactionResolvers = {
         where: { id, ledger: { userId }, deletedAt: null, ...(baseRevision != null ? { revision: baseRevision } : {}) },
         data: { deletedAt: new Date() },
       });
-      if (applied.count === 1) return true;
+      if (applied.count === 1) {
+        await invalidateLedgerAnalytics(owned.ledgerId);
+        return true;
+      }
       const current = await prisma.transaction.findFirst({ where: { id, ledger: { userId } } });
       if (!current) throw notFound('Transaction');
       if (current.deletedAt) return true;
