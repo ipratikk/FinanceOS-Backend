@@ -6,6 +6,7 @@ import { uploadResolvers } from './upload';
 import { previewResolvers } from './preview';
 import { analyticsResolvers } from './analytics';
 import { authResolvers } from './auth';
+import { syncResolvers } from './sync';
 
 export const resolvers = {
   Upload: GraphQLUpload,
@@ -16,6 +17,7 @@ export const resolvers = {
     ...ledgerResolvers.Query,
     ...transactionResolvers.Query,
     ...analyticsResolvers.Query,
+    ...syncResolvers.Query,
   },
   Mutation: {
     ...authResolvers.Mutation,

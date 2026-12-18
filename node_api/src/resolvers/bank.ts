@@ -26,6 +26,6 @@ export const bankResolvers = {
   },
   Bank: {
     ledgers: (parent: { id: string }) =>
-      prisma.ledger.findMany({ where: { bankId: parent.id } }),
+      prisma.ledger.findMany({ where: { bankId: parent.id, deletedAt: null } }),
   },
 };
