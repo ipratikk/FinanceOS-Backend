@@ -7,11 +7,11 @@ export const ledgerResolvers = {
   Query: {
     ledgers: (_: unknown, __: unknown, ctx: Context) => {
       const userId = requireAuth(ctx);
-      return prisma.ledger.findMany({ where: { userId }, include: { bank: true } });
+      return prisma.ledger.findMany({ where: { userId, deletedAt: null }, include: { bank: true } });
     },
     ledger: (_: unknown, { id }: { id: string }, ctx: Context) => {
       const userId = requireAuth(ctx);
-      return prisma.ledger.findFirst({ where: { id, userId }, include: { bank: true } });
+      return prisma.ledger.findFirst({ where: { id, userId, deletedAt: null }, include: { bank: true } });
     },
   },
   Mutation: {
@@ -58,6 +58,7 @@ export const ledgerResolvers = {
   Ledger: {
     bank: (parent: { bankId: string }) =>
       prisma.bank.findUnique({ where: { id: parent.bankId } }),
+    deletedAt: (parent: { deletedAt: Date | null }) => (parent.deletedAt ? parent.deletedAt.toISOString() : null),
     lastStatementAt: async (parent: { id: string }) => {
       const latest = await prisma.statementImport.findFirst({
         where: { ledgerId: parent.id },
@@ -70,7 +71,7 @@ export const ledgerResolvers = {
       parent: { id: string },
       { filter }: { filter?: { from?: string; to?: string; category?: string; minAmount?: number; maxAmount?: number } },
     ) => {
-      const where: Record<string, unknown> = { ledgerId: parent.id };
+      const where: Record<string, unknown> = { ledgerId: parent.id, deletedAt: null };
       if (filter?.from) where.date = { gte: new Date(filter.from) };
       if (filter?.to) where.date = { ...(where.date as object ?? {}), lte: new Date(filter.to) };
       if (filter?.category) where.category = filter.category;
@@ -91,7 +92,7 @@ export const ledgerResolvers = {
       // Fallback (no statement with a closing balance): amounts are debit-positive, so the
       // balance is credits minus debits.
       const result = await prisma.transaction.aggregate({
-        where: { ledgerId: parent.id },
+        where: { ledgerId: parent.id, deletedAt: null },
         _sum: { amountMinorUnits: true },
       });
       return { value: -(result._sum.amountMinorUnits ?? 0), currencyCode: 'INR' };

@@ -17,15 +17,15 @@ export const transactionResolvers = {
       const userId = requireAuth(ctx);
 
       if (ledgerId) {
-        const owned = await prisma.ledger.findFirst({ where: { id: ledgerId, userId } });
+        const owned = await prisma.ledger.findFirst({ where: { id: ledgerId, userId, deletedAt: null } });
         if (!owned) {
           throw new GraphQLError('Ledger not found', { extensions: { code: 'NOT_FOUND' } });
         }
       }
 
       const where: Record<string, unknown> = ledgerId
-        ? { ledgerId }
-        : { ledger: { userId } };
+        ? { ledgerId, deletedAt: null }
+        : { ledger: { userId }, deletedAt: null };
       if (filter?.from) where.date = { gte: new Date(filter.from) };
       if (filter?.to) where.date = { ...(where.date as object ?? {}), lte: new Date(filter.to) };
       if (filter?.category) where.category = filter.category;
@@ -76,5 +76,7 @@ export const transactionResolvers = {
     }),
     ledger: (parent: { ledgerId: string }) =>
       prisma.ledger.findUnique({ where: { id: parent.ledgerId }, include: { bank: true } }),
+    updatedAt: (parent: { updatedAt: Date }) => parent.updatedAt.toISOString(),
+    deletedAt: (parent: { deletedAt: Date | null }) => (parent.deletedAt ? parent.deletedAt.toISOString() : null),
   },
 };

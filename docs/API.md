@@ -1,6 +1,6 @@
 # FinanceOS API Reference
 
-> Auto-generated 2026-12-18 21:10 UTC from `node_api/src/schema/typedefs.graphql`. Do not edit manually.
+> Auto-generated 2026-12-18 21:13 UTC from `node_api/src/schema/typedefs.graphql`. Do not edit manually.
 
 ## Endpoint
 
@@ -72,6 +72,39 @@ _Spending summary for a date range, optionally scoped to a ledger._
 - `to: String`
 
 **Returns:** `SpendingSummary!`
+
+### `"Change feed for the caller, ordered by seq. Omit after for the beginning. limit: 1-1000, default 500."`
+
+**Returns:** ``
+
+### `changes`
+
+**Arguments:**
+
+- `after: String`
+- `limit: Int`
+
+**Returns:** `ChangePage!`
+
+### `"Owner-scoped fetch for sync replicas. Includes tombstoned rows. Max 500 ids."`
+
+**Returns:** ``
+
+### `ledgersByIds`
+
+**Arguments:**
+
+- `ids: [ID!]!`
+
+**Returns:** `[Ledger!]!`
+
+### `transactionsByIds`
+
+**Arguments:**
+
+- `ids: [ID!]!`
+
+**Returns:** `[Transaction!]!`
 
 ---
 
@@ -265,6 +298,10 @@ _Wipe all banks, ledgers, and transactions. Irreversible._
 | `balance` | `Money!` |
 | `"ISO timestamp of the most recent successful statement upload, or null if none."` | `` |
 | `lastStatementAt` | `String` |
+| `"Sync revision. Starts at 1 and increments on every write."` | `` |
+| `revision` | `Int!` |
+| `"ISO timestamp when the ledger was tombstoned, or null if live."` | `` |
+| `deletedAt` | `String` |
 
 ### `Transaction`
 
@@ -278,6 +315,33 @@ _Wipe all banks, ledgers, and transactions. Irreversible._
 | `category` | `String` |
 | `merchant` | `String` |
 | `sourceFingerprint` | `String!` |
+| `"Sync revision. Starts at 1 and increments on every write."` | `` |
+| `revision` | `Int!` |
+| `updatedAt` | `String!` |
+| `"ISO timestamp when the transaction was tombstoned, or null if live."` | `` |
+| `deletedAt` | `String` |
+| `categorySource` | `CategorySource!` |
+
+### `ChangeEvent`
+
+| Field | Type |
+|-------|------|
+| `seq` | `String!` |
+| `entityType` | `EntityType!` |
+| `entityId` | `ID!` |
+| `operation` | `ChangeOp!` |
+| `revision` | `Int!` |
+
+### `ChangePage`
+
+| Field | Type |
+|-------|------|
+| `changes` | `[ChangeEvent!]!` |
+| `"Last seq returned, or the request cursor when the page is empty."` | `` |
+| `nextCursor` | `String!` |
+| `"Latest seq for the caller at request time. Use after a full resync."` | `` |
+| `headCursor` | `String!` |
+| `hasMore` | `Boolean!` |
 
 ### `SpendingSummary`
 
@@ -392,6 +456,22 @@ _Wipe all banks, ledgers, and transactions. Irreversible._
 - `WALLET`
 - `CRYPTO`
 - `INVESTMENT`
+
+### `CategorySource`
+
+- `MANUAL`
+- `AUTOMATIC`
+- `IMPORTED`
+
+### `EntityType`
+
+- `LEDGER`
+- `TRANSACTION`
+
+### `ChangeOp`
+
+- `UPSERT`
+- `DELETE`
 
 ---
 

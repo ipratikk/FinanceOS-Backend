@@ -52,6 +52,10 @@ type Ledger {
   balance: Money!
   "ISO timestamp of the most recent successful statement upload, or null if none."
   lastStatementAt: String
+  "Sync revision. Starts at 1 and increments on every write."
+  revision: Int!
+  "ISO timestamp when the ledger was tombstoned, or null if live."
+  deletedAt: String
 }
 
 enum LedgerKind {
@@ -72,6 +76,46 @@ type Transaction {
   category: String
   merchant: String
   sourceFingerprint: String!
+  "Sync revision. Starts at 1 and increments on every write."
+  revision: Int!
+  updatedAt: String!
+  "ISO timestamp when the transaction was tombstoned, or null if live."
+  deletedAt: String
+  categorySource: CategorySource!
+}
+
+enum CategorySource {
+  MANUAL
+  AUTOMATIC
+  IMPORTED
+}
+
+enum EntityType {
+  LEDGER
+  TRANSACTION
+}
+
+enum ChangeOp {
+  UPSERT
+  DELETE
+}
+
+"One entity change in the sync feed. seq is an opaque cursor value."
+type ChangeEvent {
+  seq: String!
+  entityType: EntityType!
+  entityId: ID!
+  operation: ChangeOp!
+  revision: Int!
+}
+
+type ChangePage {
+  changes: [ChangeEvent!]!
+  "Last seq returned, or the request cursor when the page is empty."
+  nextCursor: String!
+  "Latest seq for the caller at request time. Use after a full resync."
+  headCursor: String!
+  hasMore: Boolean!
 }
 
 type SpendingSummary {
@@ -148,6 +192,11 @@ type Query {
   ledgers: [Ledger!]!
   transactions(ledgerId: ID, filter: TransactionFilter, limit: Int): [Transaction!]!
   analytics(ledgerId: ID!, from: String, to: String): SpendingSummary!
+  "Change feed for the caller, ordered by seq. Omit after for the beginning. limit: 1-1000, default 500."
+  changes(after: String, limit: Int): ChangePage!
+  "Owner-scoped fetch for sync replicas. Includes tombstoned rows. Max 500 ids."
+  ledgersByIds(ids: [ID!]!): [Ledger!]!
+  transactionsByIds(ids: [ID!]!): [Transaction!]!
 }
 
 type Mutation {
