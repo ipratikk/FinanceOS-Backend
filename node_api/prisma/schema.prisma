@@ -124,3 +124,28 @@ enum LedgerKind {
   CRYPTO
   INVESTMENT
 }
+
+/// Append-only change log for sync. Rows are written by Postgres triggers on
+/// Ledger and Transaction (migration 20261219000200_sync_change_log), never by app code.
+model ChangeEvent {
+  seq        BigInt     @id @default(autoincrement())
+  userId     String
+  entityType EntityType
+  entityId   String
+  operation  ChangeOp
+  revision   Int
+  createdAt  DateTime   @default(now())
+
+  @@index([userId, seq])
+  @@index([createdAt])
+}
+
+enum EntityType {
+  LEDGER
+  TRANSACTION
+}
+
+enum ChangeOp {
+  UPSERT
+  DELETE
+}
