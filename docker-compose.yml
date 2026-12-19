@@ -45,8 +45,10 @@ services:
 
   python-parser:
     build: ./python_service
-    ports:
-      - "8000:8000"
+    # Internal only (B-O02): reachable from node-api on the compose network, never from the host.
+    # The parser trusts ledger_id and has no auth of its own, so the network is the trust boundary.
+    expose:
+      - "8000"
     environment:
       DATABASE_URL: postgresql://financeOS:financeOS@postgres:5432/financeOS
       REDIS_URL: redis://redis:6379
