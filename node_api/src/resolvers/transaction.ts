@@ -4,7 +4,20 @@ import prisma from '../prisma/client';
 import { requireAuth, Context } from '../services/authContext';
 import { invalidateLedgerAnalytics } from '../services/analyticsCache';
 import { applyOnce } from '../services/idempotency';
+import { encodeCursor, decodeCursor, cursorDate, pageSize } from '../services/pageCursor';
 import { plainRow, revisionConflict, notFound, badInput } from '../services/revisionConflict';
+
+type TransactionFilterInput = {
+  from?: string; to?: string; category?: string; minAmount?: number; maxAmount?: number;
+};
+
+function applyTransactionFilter(where: Record<string, unknown>, filter?: TransactionFilterInput): void {
+  if (filter?.from) where.date = { gte: new Date(filter.from) };
+  if (filter?.to) where.date = { ...(where.date as object ?? {}), lte: new Date(filter.to) };
+  if (filter?.category) where.category = filter.category;
+  if (filter?.minAmount != null) where.amountMinorUnits = { gte: filter.minAmount };
+  if (filter?.maxAmount != null) where.amountMinorUnits = { ...(where.amountMinorUnits as object ?? {}), lte: filter.maxAmount };
+}
 
 export const transactionResolvers = {
   Query: {
@@ -29,16 +42,52 @@ export const transactionResolvers = {
       const where: Record<string, unknown> = ledgerId
         ? { ledgerId, deletedAt: null }
         : { ledger: { userId }, deletedAt: null };
-      if (filter?.from) where.date = { gte: new Date(filter.from) };
-      if (filter?.to) where.date = { ...(where.date as object ?? {}), lte: new Date(filter.to) };
-      if (filter?.category) where.category = filter.category;
-      if (filter?.minAmount != null) where.amountMinorUnits = { gte: filter.minAmount };
-      if (filter?.maxAmount != null) where.amountMinorUnits = { ...(where.amountMinorUnits as object ?? {}), lte: filter.maxAmount };
+      applyTransactionFilter(where, filter);
       return prisma.transaction.findMany({
         where,
         orderBy: { date: 'desc' },
         ...(limit != null ? { take: limit } : {}),
       });
+    },
+    /** Keyset-paged list, newest first (date desc, id desc). Tombstones excluded. */
+    transactionsPage: async (
+      _: unknown,
+      { ledgerId, filter, after, limit }: {
+        ledgerId?: string;
+        filter?: TransactionFilterInput;
+        after?: string;
+        limit?: number;
+      },
+      ctx: Context,
+    ) => {
+      const userId = requireAuth(ctx);
+      const size = pageSize(limit);
+      if (ledgerId) {
+        const owned = await prisma.ledger.findFirst({ where: { id: ledgerId, userId, deletedAt: null } });
+        if (!owned) throw new GraphQLError('Ledger not found', { extensions: { code: 'NOT_FOUND' } });
+      }
+      const where: Record<string, unknown> = ledgerId
+        ? { ledgerId, deletedAt: null }
+        : { ledger: { userId }, deletedAt: null };
+      applyTransactionFilter(where, filter);
+      if (after) {
+        const [date, id] = decodeCursor(after, 2);
+        const when = cursorDate(date);
+        where.AND = [{ OR: [{ date: { lt: when } }, { date: when, id: { lt: id } }] }];
+      }
+      const rows = await prisma.transaction.findMany({
+        where,
+        orderBy: [{ date: 'desc' }, { id: 'desc' }],
+        take: size + 1,
+      });
+      const hasMore = rows.length > size;
+      const items = rows.slice(0, size);
+      const last = items[items.length - 1];
+      return {
+        items,
+        nextCursor: hasMore && last ? encodeCursor([last.date.toISOString(), last.id]) : null,
+        hasMore,
+      };
     },
   },
   Mutation: {

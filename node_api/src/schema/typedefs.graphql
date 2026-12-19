@@ -197,6 +197,24 @@ type Query {
   "Owner-scoped fetch for sync replicas. Includes tombstoned rows. Max 500 ids."
   ledgersByIds(ids: [ID!]!): [Ledger!]!
   transactionsByIds(ids: [ID!]!): [Transaction!]!
+  "Keyset-paged transactions, newest first. Pass nextCursor as after. limit 1-1000, default 500. Tombstones excluded."
+  transactionsPage(ledgerId: ID, filter: TransactionFilter, after: String, limit: Int): TransactionPage!
+  "Keyset-paged live ledgers, oldest first. Pass nextCursor as after. limit 1-1000, default 500."
+  ledgersPage(after: String, limit: Int): LedgerPage!
+}
+
+type TransactionPage {
+  items: [Transaction!]!
+  "Null when hasMore is false."
+  nextCursor: String
+  hasMore: Boolean!
+}
+
+type LedgerPage {
+  items: [Ledger!]!
+  "Null when hasMore is false."
+  nextCursor: String
+  hasMore: Boolean!
 }
 
 type Mutation {
