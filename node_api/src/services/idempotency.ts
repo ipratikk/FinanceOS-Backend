@@ -52,3 +52,14 @@ export async function applyOnce(
     throw err;
   }
 }
+
+/** Stored result for a mutation this user already applied, or null. */
+export async function findRecorded(userId: string, mutationId: string): Promise<MutationResult | null> {
+  const prior = await prisma.clientMutation.findUnique({ where: { userId_mutationId: { userId, mutationId } } });
+  return prior ? (prior.resultJson as unknown as MutationResult) : null;
+}
+
+/** True when err is a unique-key violation (P2002), e.g. a concurrent request won the race. */
+export function isUniqueViolation(err: unknown): boolean {
+  return err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
+}

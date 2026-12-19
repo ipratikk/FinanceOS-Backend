@@ -1,6 +1,6 @@
 # FinanceOS API Reference
 
-> Auto-generated 2026-12-19 05:02 UTC from `node_api/src/schema/typedefs.graphql`. Do not edit manually.
+> Auto-generated 2026-12-19 05:20 UTC from `node_api/src/schema/typedefs.graphql`. Do not edit manually.
 
 ## Endpoint
 
@@ -168,6 +168,7 @@ _Upload a bank statement file (PDF or CSV) to import transactions. Uses `multipa
 - `ledgerId: ID!`
 - `file: Upload!`
 - `password: EncryptedPassword`
+- `mutationId: ID`
 
 **Returns:** `ImportResult!`
 
