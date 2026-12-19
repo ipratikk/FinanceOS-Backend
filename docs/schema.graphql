@@ -19,6 +19,29 @@ type Bank {
   ledgers: [Ledger!]!
 }
 
+enum AuthProvider {
+  APPLE
+  GOOGLE
+}
+
+type User {
+  id: ID!
+  email: String!
+}
+
+type AuthPayload {
+  accessToken: String!
+  refreshToken: String!
+  user: User!
+}
+
+type Session {
+  id: ID!
+  deviceLabel: String
+  createdAt: String!
+  current: Boolean!
+}
+
 type Ledger {
   id: ID!
   displayName: String!
@@ -27,6 +50,17 @@ type Ledger {
   bank: Bank!
   transactions(filter: TransactionFilter): [Transaction!]!
   balance: Money!
+
+  """
+  ISO timestamp of the most recent successful statement upload, or null if none.
+  """
+  lastStatementAt: String
+
+  """Sync revision. Starts at 1 and increments on every write."""
+  revision: Int!
+
+  """ISO timestamp when the ledger was tombstoned, or null if live."""
+  deletedAt: String
 }
 
 enum LedgerKind {
@@ -47,6 +81,50 @@ type Transaction {
   category: String
   merchant: String
   sourceFingerprint: String!
+
+  """Sync revision. Starts at 1 and increments on every write."""
+  revision: Int!
+  updatedAt: String!
+
+  """ISO timestamp when the transaction was tombstoned, or null if live."""
+  deletedAt: String
+  categorySource: CategorySource!
+}
+
+enum CategorySource {
+  MANUAL
+  AUTOMATIC
+  IMPORTED
+}
+
+enum EntityType {
+  LEDGER
+  TRANSACTION
+}
+
+enum ChangeOp {
+  UPSERT
+  DELETE
+}
+
+"""One entity change in the sync feed. seq is an opaque cursor value."""
+type ChangeEvent {
+  seq: String!
+  entityType: EntityType!
+  entityId: ID!
+  operation: ChangeOp!
+  revision: Int!
+}
+
+type ChangePage {
+  changes: [ChangeEvent!]!
+
+  """Last seq returned, or the request cursor when the page is empty."""
+  nextCursor: String!
+
+  """Latest seq for the caller at request time. Use after a full resync."""
+  headCursor: String!
+  hasMore: Boolean!
 }
 
 type SpendingSummary {
@@ -76,6 +154,18 @@ type ImportResult {
   ledger: Ledger!
 }
 
+input EncryptedPassword {
+  ephemeralPublicKey: String!
+  ciphertext: String!
+}
+
+type StatementPreview {
+  bankCode: String!
+  last4: String
+  transactionCount: Int!
+  passwordRequired: Boolean!
+}
+
 input TransactionFilter {
   from: String
   to: String
@@ -85,6 +175,10 @@ input TransactionFilter {
 }
 
 input CreateLedgerInput {
+  """
+  Client-generated UUID for offline create. Omit to let the server assign one.
+  """
+  id: ID
   displayName: String!
   kind: LedgerKind!
   last4: String
@@ -104,20 +198,71 @@ input CreateBankInput {
 
 type Query {
   health: String!
+  me: User!
+  mySessions: [Session!]!
   banks: [Bank!]!
   ledger(id: ID!): Ledger
   ledgers: [Ledger!]!
   transactions(ledgerId: ID, filter: TransactionFilter, limit: Int): [Transaction!]!
-  analytics(ledgerId: ID, from: String, to: String): SpendingSummary!
+  analytics(ledgerId: ID!, from: String, to: String): SpendingSummary!
+
+  """
+  Change feed for the caller, ordered by seq. Omit after for the beginning. limit: 1-1000, default 500.
+  """
+  changes(after: String, limit: Int): ChangePage!
+
+  """
+  Owner-scoped fetch for sync replicas. Includes tombstoned rows. Max 500 ids.
+  """
+  ledgersByIds(ids: [ID!]!): [Ledger!]!
+  transactionsByIds(ids: [ID!]!): [Transaction!]!
+
+  """
+  Keyset-paged transactions, newest first. Pass nextCursor as after. limit 1-1000, default 500. Tombstones excluded.
+  """
+  transactionsPage(ledgerId: ID, filter: TransactionFilter, after: String, limit: Int): TransactionPage!
+
+  """
+  Keyset-paged live ledgers, oldest first. Pass nextCursor as after. limit 1-1000, default 500.
+  """
+  ledgersPage(after: String, limit: Int): LedgerPage!
+}
+
+type TransactionPage {
+  items: [Transaction!]!
+
+  """Null when hasMore is false."""
+  nextCursor: String
+  hasMore: Boolean!
+}
+
+type LedgerPage {
+  items: [Ledger!]!
+
+  """Null when hasMore is false."""
+  nextCursor: String
+  hasMore: Boolean!
 }
 
 type Mutation {
-  uploadStatement(ledgerId: ID!, file: Upload!): ImportResult!
-  createLedger(input: CreateLedgerInput!): Ledger!
-  updateLedger(id: ID!, input: UpdateLedgerInput!): Ledger!
-  deleteLedger(id: ID!): Boolean!
-  recategorize(transactionId: ID!, category: String!): Transaction!
-  deleteTransaction(id: ID!): Boolean!
+  signInWithApple(idToken: String!, nonce: String!, deviceLabel: String): AuthPayload!
+  signInWithGoogle(idToken: String!, nonce: String!, deviceLabel: String): AuthPayload!
+  linkIdentity(provider: AuthProvider!, idToken: String!, nonce: String!): User!
+  refreshAccessToken: AuthPayload!
+  logout: Boolean!
+  logoutAllDevices: Boolean!
+  revokeSession(id: ID!): Boolean!
+  uploadStatement(ledgerId: ID!, file: Upload!, password: EncryptedPassword, mutationId: ID): ImportResult!
+  previewStatement(file: Upload!, password: EncryptedPassword): StatementPreview!
+  createLedger(input: CreateLedgerInput!, mutationId: ID): Ledger!
+
+  """
+  baseRevision: revision the client last saw. Stale value returns CONFLICT with extensions.current.
+  """
+  updateLedger(id: ID!, input: UpdateLedgerInput!, baseRevision: Int, mutationId: ID): Ledger!
+  deleteLedger(id: ID!, baseRevision: Int, mutationId: ID): Boolean!
+  recategorize(transactionId: ID!, category: String!, baseRevision: Int, mutationId: ID): Transaction!
+  deleteTransaction(id: ID!, baseRevision: Int, mutationId: ID): Boolean!
   createBank(input: CreateBankInput!): Bank!
   clearAllData: Boolean!
 }
