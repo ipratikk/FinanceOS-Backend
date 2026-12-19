@@ -3,7 +3,14 @@ import prisma from '../prisma/client';
 import { requireAuth, Context } from '../services/authContext';
 import { plainRow, revisionConflict, notFound } from '../services/revisionConflict';
 import { invalidateLedgerAnalytics } from '../services/analyticsCache';
-import { applyOnce } from '../services/idempotency';
+import { applyOnce, isUniqueViolation } from '../services/idempotency';
+import { badInput } from '../services/revisionConflict';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function idInUse(): GraphQLError {
+  return new GraphQLError('Id already in use', { extensions: { code: 'CONFLICT' } });
+}
 import { encodeCursor, decodeCursor, cursorDate, pageSize } from '../services/pageCursor';
 
 export const ledgerResolvers = {
@@ -43,16 +50,47 @@ export const ledgerResolvers = {
     },
   },
   Mutation: {
-    createLedger: (
+    /**
+     * Optional client-generated id (offline create, spec §9). Same id + same user returns the
+     * existing ledger; same id owned by someone else is CONFLICT. mutationId replays a retry.
+     */
+    createLedger: async (
       _: unknown,
-      { input }: { input: { displayName: string; kind: string; last4?: string; bankId: string } },
+      { input, mutationId }: {
+        input: { id?: string | null; displayName: string; kind: string; last4?: string; bankId: string };
+        mutationId?: string | null;
+      },
       ctx: Context,
     ) => {
       const userId = requireAuth(ctx);
-      return prisma.ledger.create({
-        data: { ...input, userId } as any,
-        include: { bank: true },
-      });
+      const { id, ...fields } = input;
+      if (id != null && !UUID_RE.test(id)) throw badInput('id must be a UUID');
+      try {
+        const { result } = await applyOnce(userId, mutationId, async (db) => {
+          if (id) {
+            const existing = await db.ledger.findUnique({ where: { id } });
+            if (existing) {
+              if (existing.userId !== userId) throw idInUse();
+              return { entityId: existing.id, ledgerId: existing.id, changed: false };
+            }
+          }
+          const created = await db.ledger.create({
+            data: { ...fields, ...(id ? { id } : {}), userId } as any,
+          });
+          return { entityId: created.id, ledgerId: created.id, changed: true };
+        });
+        return prisma.ledger.findUniqueOrThrow({ where: { id: result.entityId }, include: { bank: true } });
+      } catch (err) {
+        // A concurrent create with the same client id won the unique key.
+        if (id && isUniqueViolation(err)) {
+          const winner = await prisma.ledger.findUnique({ where: { id } });
+          if (winner && winner.userId === userId) {
+            return prisma.ledger.findUniqueOrThrow({ where: { id }, include: { bank: true } });
+          }
+          throw idInUse();
+        }
+        throw err;
+      }
     },
     updateLedger: async (
       _: unknown,
