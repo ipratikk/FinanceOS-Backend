@@ -56,13 +56,13 @@ export async function importTransactions(
   return res.data;
 }
 
+/** Always per ledger: python_service has no owner check, so an unscoped call would aggregate every user. */
 export async function getAnalytics(
-  ledgerId?: string,
+  ledgerId: string,
   from?: string,
   to?: string,
 ): Promise<unknown> {
-  const params: Record<string, string> = {};
-  if (ledgerId) params.ledger_id = ledgerId;
+  const params: Record<string, string> = { ledger_id: ledgerId };
   if (from) params.from = from;
   if (to) params.to = to;
 
