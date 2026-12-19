@@ -193,7 +193,8 @@ type Query {
   ledger(id: ID!): Ledger
   ledgers: [Ledger!]!
   transactions(ledgerId: ID, filter: TransactionFilter, limit: Int): [Transaction!]!
-  analytics(ledgerId: ID!, from: String, to: String): SpendingSummary!
+  "Omit ledgerId for totals across all of the caller's live ledgers. from/to are ISO dates."
+  analytics(ledgerId: ID, from: String, to: String): SpendingSummary!
   "Change feed for the caller, ordered by seq. Omit after for the beginning. limit: 1-1000, default 500."
   changes(after: String, limit: Int): ChangePage!
   "Owner-scoped fetch for sync replicas. Includes tombstoned rows. Max 500 ids."

@@ -1,6 +1,6 @@
 # FinanceOS API Reference
 
-> Auto-generated 2026-12-19 05:31 UTC from `node_api/src/schema/typedefs.graphql`. Do not edit manually.
+> Auto-generated 2026-12-19 05:36 UTC from `node_api/src/schema/typedefs.graphql`. Do not edit manually.
 
 ## Endpoint
 
@@ -62,12 +62,16 @@ _List transactions, optionally filtered by ledger and/or criteria._
 
 **Returns:** `[Transaction!]!`
 
+### `"Omit ledgerId for totals across all of the caller's live ledgers. from/to are ISO dates."`
+
+**Returns:** ``
+
 ### `analytics`
 _Spending summary for a date range, optionally scoped to a ledger._
 
 **Arguments:**
 
-- `ledgerId: ID!`
+- `ledgerId: ID`
 - `from: String`
 - `to: String`
 
