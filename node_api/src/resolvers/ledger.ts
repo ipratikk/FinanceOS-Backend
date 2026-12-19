@@ -4,6 +4,7 @@ import { requireAuth, Context } from '../services/authContext';
 import { plainRow, revisionConflict, notFound } from '../services/revisionConflict';
 import { invalidateLedgerAnalytics } from '../services/analyticsCache';
 import { applyOnce } from '../services/idempotency';
+import { encodeCursor, decodeCursor, cursorDate, pageSize } from '../services/pageCursor';
 
 export const ledgerResolvers = {
   Query: {
@@ -14,6 +15,31 @@ export const ledgerResolvers = {
     ledger: (_: unknown, { id }: { id: string }, ctx: Context) => {
       const userId = requireAuth(ctx);
       return prisma.ledger.findFirst({ where: { id, userId, deletedAt: null }, include: { bank: true } });
+    },
+    /** Keyset-paged live ledgers, oldest first (createdAt asc, id asc). */
+    ledgersPage: async (_: unknown, { after, limit }: { after?: string; limit?: number }, ctx: Context) => {
+      const userId = requireAuth(ctx);
+      const size = pageSize(limit);
+      const where: Record<string, unknown> = { userId, deletedAt: null };
+      if (after) {
+        const [createdAt, id] = decodeCursor(after, 2);
+        const when = cursorDate(createdAt);
+        where.AND = [{ OR: [{ createdAt: { gt: when } }, { createdAt: when, id: { gt: id } }] }];
+      }
+      const rows = await prisma.ledger.findMany({
+        where,
+        include: { bank: true },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: size + 1,
+      });
+      const hasMore = rows.length > size;
+      const items = rows.slice(0, size);
+      const last = items[items.length - 1];
+      return {
+        items,
+        nextCursor: hasMore && last ? encodeCursor([last.createdAt.toISOString(), last.id]) : null,
+        hasMore,
+      };
     },
   },
   Mutation: {

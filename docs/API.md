@@ -1,6 +1,6 @@
 # FinanceOS API Reference
 
-> Auto-generated 2026-12-19 05:23 UTC from `node_api/src/schema/typedefs.graphql`. Do not edit manually.
+> Auto-generated 2026-12-19 05:26 UTC from `node_api/src/schema/typedefs.graphql`. Do not edit manually.
 
 ## Endpoint
 
@@ -105,6 +105,34 @@ _Spending summary for a date range, optionally scoped to a ledger._
 - `ids: [ID!]!`
 
 **Returns:** `[Transaction!]!`
+
+### `"Keyset-paged transactions, newest first. Pass nextCursor as after. limit 1-1000, default 500. Tombstones excluded."`
+
+**Returns:** ``
+
+### `transactionsPage`
+
+**Arguments:**
+
+- `ledgerId: ID`
+- `filter: TransactionFilter`
+- `after: String`
+- `limit: Int`
+
+**Returns:** `TransactionPage!`
+
+### `"Keyset-paged live ledgers, oldest first. Pass nextCursor as after. limit 1-1000, default 500."`
+
+**Returns:** ``
+
+### `ledgersPage`
+
+**Arguments:**
+
+- `after: String`
+- `limit: Int`
+
+**Returns:** `LedgerPage!`
 
 ---
 
@@ -399,6 +427,24 @@ _Wipe all banks, ledgers, and transactions. Irreversible._
 | `last4` | `String` |
 | `transactionCount` | `Int!` |
 | `passwordRequired` | `Boolean!` |
+
+### `TransactionPage`
+
+| Field | Type |
+|-------|------|
+| `items` | `[Transaction!]!` |
+| `"Null when hasMore is false."` | `` |
+| `nextCursor` | `String` |
+| `hasMore` | `Boolean!` |
+
+### `LedgerPage`
+
+| Field | Type |
+|-------|------|
+| `items` | `[Ledger!]!` |
+| `"Null when hasMore is false."` | `` |
+| `nextCursor` | `String` |
+| `hasMore` | `Boolean!` |
 
 ---
 
