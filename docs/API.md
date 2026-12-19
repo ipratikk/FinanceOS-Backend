@@ -1,6 +1,6 @@
 # FinanceOS API Reference
 
-> Auto-generated 2026-12-19 05:26 UTC from `node_api/src/schema/typedefs.graphql`. Do not edit manually.
+> Auto-generated 2026-12-19 05:27 UTC from `node_api/src/schema/typedefs.graphql`. Do not edit manually.
 
 ## Endpoint
 
@@ -215,6 +215,7 @@ _Create a new ledger under an existing bank._
 **Arguments:**
 
 - `input: CreateLedgerInput!`
+- `mutationId: ID`
 
 **Returns:** `Ledger!`
 
@@ -471,6 +472,8 @@ _Wipe all banks, ledgers, and transactions. Irreversible._
 
 | Field | Type |
 |-------|------|
+| `"Client-generated UUID for offline create. Omit to let the server assign one."` | `` |
+| `id` | `ID` |
 | `displayName` | `String!` |
 | `kind` | `LedgerKind!` |
 | `last4` | `String` |

@@ -166,6 +166,8 @@ input TransactionFilter {
 }
 
 input CreateLedgerInput {
+  "Client-generated UUID for offline create. Omit to let the server assign one."
+  id: ID
   displayName: String!
   kind: LedgerKind!
   last4: String
@@ -227,7 +229,7 @@ type Mutation {
   revokeSession(id: ID!): Boolean!
   uploadStatement(ledgerId: ID!, file: Upload!, password: EncryptedPassword, mutationId: ID): ImportResult!
   previewStatement(file: Upload!, password: EncryptedPassword): StatementPreview!
-  createLedger(input: CreateLedgerInput!): Ledger!
+  createLedger(input: CreateLedgerInput!, mutationId: ID): Ledger!
   "baseRevision: revision the client last saw. Stale value returns CONFLICT with extensions.current."
   updateLedger(id: ID!, input: UpdateLedgerInput!, baseRevision: Int, mutationId: ID): Ledger!
   deleteLedger(id: ID!, baseRevision: Int, mutationId: ID): Boolean!
