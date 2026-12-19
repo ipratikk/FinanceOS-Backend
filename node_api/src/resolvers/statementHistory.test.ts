@@ -3,11 +3,13 @@ import assert from 'node:assert';
 
 test('uploadStatement records a StatementImport row after a successful import', async (t) => {
   const created: unknown[] = [];
-  const prismaMock = {
+  const prismaMock: any = {
     statementImport: { create: async (args: unknown) => { created.push(args); return args; } },
     ledger: {
       findFirst: async () => ({ id: 'ledger-1', displayName: 'HDFC', bank: {} }),
     },
+    // upload runs the StatementImport write inside a transaction; the stub runs it inline.
+    $transaction: async (fn: (db: unknown) => Promise<unknown>) => fn(prismaMock),
   };
   const pythonService = {
     parseFile: async () => ({

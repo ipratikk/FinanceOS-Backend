@@ -207,7 +207,7 @@ type Mutation {
   logout: Boolean!
   logoutAllDevices: Boolean!
   revokeSession(id: ID!): Boolean!
-  uploadStatement(ledgerId: ID!, file: Upload!, password: EncryptedPassword): ImportResult!
+  uploadStatement(ledgerId: ID!, file: Upload!, password: EncryptedPassword, mutationId: ID): ImportResult!
   previewStatement(file: Upload!, password: EncryptedPassword): StatementPreview!
   createLedger(input: CreateLedgerInput!): Ledger!
   "baseRevision: revision the client last saw. Stale value returns CONFLICT with extensions.current."
