@@ -25,7 +25,10 @@ export const bankResolvers = {
     },
   },
   Bank: {
-    ledgers: (parent: { id: string }) =>
-      prisma.ledger.findMany({ where: { bankId: parent.id, deletedAt: null } }),
+    // Scoped to the caller: banks are shared across users, ledgers are not.
+    ledgers: (parent: { id: string }, _: unknown, ctx: Context) => {
+      const userId = requireAuth(ctx);
+      return prisma.ledger.findMany({ where: { bankId: parent.id, userId, deletedAt: null } });
+    },
   },
 };
