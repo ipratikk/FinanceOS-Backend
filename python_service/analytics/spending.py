@@ -61,7 +61,8 @@ async def fetch_and_compute(
     to_date: str | None,
 ) -> dict:
     """Fetch transactions from Postgres and compute summary."""
-    conditions = []
+    # Tombstoned rows (deletedAt set) are excluded from totals (spec §4, B-S04).
+    conditions = ['"deletedAt" IS NULL']
     args: list = []
     arg_idx = 1
 
